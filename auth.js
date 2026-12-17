@@ -57,7 +57,7 @@ export async function loginWithEmail(email) {
     return { success: true, user: safeUser };
   } catch (error) {
     console.error('❌ خطأ تسجيل الدخول بالبريد:', error);
-    return { success: false, message: 'خطأ في تسجيل الدخول: ' + error.message };
+    return { success: false, message: 'خطأ في تسجيل الدخول بالبريد: ' + error.message };
   }
 }
 
@@ -188,13 +188,16 @@ export async function uploadInvoiceFile(file) {
     fd.append('file', file);
     fd.append('upload_preset', CLOUDINARY_PRESET);
     fd.append('folder', 'invoices');
-    const endpoint = (file.type === 'application/pdf') ? 'raw' : 'image';
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/${endpoint}/upload`, {
+    const isPdf = (file.type === 'application/pdf') || /\.pdf$/i.test(file.name || '');
+    // نرفع PDF كملف صورة لأن Cloudinary يحجب روابط PDF المباشرة في الحسابات المجانية،
+    // وروابط JPG لنفس الملف تعرض الصفحة الأولى من الفاتورة بدون حجب.
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/image/upload`, {
       method: 'POST', body: fd
     });
     const data = await res.json();
     if (!data.secure_url) throw new Error(data.error && data.error.message ? data.error.message : 'فشل رفع الفاتورة');
-    return { url: data.secure_url };
+    const url = isPdf ? data.secure_url.replace(/\.pdf$/i, '.jpg') : data.secure_url;
+    return { url };
   } catch (error) {
     console.error('❌ خطأ رفع الفاتورة:', error);
     throw error;
